@@ -1,0 +1,19 @@
+name: islamic_app
+description: Daily worship companion.
+publish_to: 'none'
+version: 0.2.0+2
+
+environment:
+  sdk: '>=3.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: any
+  just_audio: any
+  path_provider: any
+  shared_preferences: any
+  scrollable_positioned_list: any
+
+flutter:
+  uses-material-design: true

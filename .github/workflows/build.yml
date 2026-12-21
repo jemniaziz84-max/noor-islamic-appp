@@ -25,7 +25,7 @@ jobs:
         run: |
           flutter create --platforms=android --project-name islamic_app --org com.islamicapp _gen
           cp -r _gen/android ./android
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           rm -rf _gen
 
       - run: flutter pub get

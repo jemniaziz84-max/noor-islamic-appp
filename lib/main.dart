@@ -74,7 +74,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _titles = ['Prayer Times', 'Quran', 'Qibla', 'Adhkar', 'Tasbih'];
 
   final List<Widget> _pages = const [
-    ComingSoon(icon: Icons.access_time, title: 'Prayer Times'),
+    PrayerPage(),
     QuranPage(),
     ComingSoon(icon: Icons.explore, title: 'Qibla'),
     ComingSoon(icon: Icons.auto_awesome, title: 'Adhkar'),

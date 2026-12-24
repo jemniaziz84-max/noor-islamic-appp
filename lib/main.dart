@@ -1,3 +1,4 @@
+import 'qibla.dart';
 import 'prayer.dart';
 import 'quran.dart';
 import 'package:flutter/material.dart';
@@ -77,7 +78,7 @@ class _HomeShellState extends State<HomeShell> {
   final List<Widget> _pages = const [
     PrayerPage(),
     QuranPage(),
-    ComingSoon(icon: Icons.explore, title: 'Qibla'),
+    QiblaPage(),
     ComingSoon(icon: Icons.auto_awesome, title: 'Adhkar'),
     TasbihPage(),
   ];

@@ -6,7 +6,7 @@ perms = ["INTERNET", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
 m = pathlib.Path("android/app/src/main/AndroidManifest.xml")
 t = m.read_text()
 lines = "".join('    <uses-permission android:name="android.permission.%s"/>\n' % p for p in perms)
-m.write_text(t.replace("<application", lines + "    <application", 1))
+m.write_text(t.replace("<application", lines + "    <application", 1).replace('android:label="islamic_app"', 'android:label="Nour"'))
 
 app = pathlib.Path("android/app")
 kts, groovy = app / "build.gradle.kts", app / "build.gradle"

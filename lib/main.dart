@@ -29,7 +29,7 @@ class _IslamicAppState extends State<IslamicApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Islamic App',
+      title: 'Nour',
       debugShowCheckedModeBanner: false,
       themeMode: _mode,
       theme: _buildTheme(Brightness.light),

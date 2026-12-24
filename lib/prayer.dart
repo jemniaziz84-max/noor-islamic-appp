@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:adhan/adhan.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart'hide Text;
+import 'lang.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';

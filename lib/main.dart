@@ -1,3 +1,4 @@
+import 'adhkar.dart';
 import 'qibla.dart';
 import 'prayer.dart';
 import 'quran.dart';
@@ -79,7 +80,7 @@ class _HomeShellState extends State<HomeShell> {
     PrayerPage(),
     QuranPage(),
     QiblaPage(),
-    ComingSoon(icon: Icons.auto_awesome, title: 'Adhkar'),
+    AdhkarPage(),
     TasbihPage(),
   ];
 

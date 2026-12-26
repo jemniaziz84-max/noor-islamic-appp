@@ -1,7 +1,14 @@
 import pathlib
+import re
+import sys
 
-# Your real AdMob App ID (this one is always the real one).
-ADMOB_APP_ID = "ca-app-pub-8978471006489449~3471762441"
+# AdMob App ID.
+# True  -> Google's sample App ID (always valid, use while developing).
+# False -> your real App ID (set this to False for the version you publish).
+USE_TEST_APP_ID = True
+TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+REAL_APP_ID = "ca-app-pub-8978471006489449~3471762441"
+ADMOB_APP_ID = TEST_APP_ID if USE_TEST_APP_ID else REAL_APP_ID
 
 perms = ["INTERNET", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION",
          "POST_NOTIFICATIONS", "USE_EXACT_ALARM", "SCHEDULE_EXACT_ALARM",
@@ -11,10 +18,13 @@ t = m.read_text()
 lines = "".join('    <uses-permission android:name="android.permission.%s"/>\n' % p for p in perms)
 t = t.replace("<application", lines + "    <application", 1)
 t = t.replace('android:label="islamic_app"', 'android:label="Nour"')
-meta = ('<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" '
-        'android:value="%s"/>\n        ' % ADMOB_APP_ID)
-t = t.replace("<activity", meta + "<activity", 1)
+meta = ('\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" '
+        'android:value="%s"/>' % ADMOB_APP_ID)
+t = re.sub(r"(<application\b[^>]*>)", lambda x: x.group(1) + meta, t, count=1)
+if "com.google.android.gms.ads.APPLICATION_ID" not in t:
+    sys.exit("ERROR: AdMob meta-data was not added to the manifest")
 m.write_text(t)
+print(t)
 
 app = pathlib.Path("android/app")
 kts, groovy = app / "build.gradle.kts", app / "build.gradle"

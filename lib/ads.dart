@@ -1,122 +1,124 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ad_config.dart';
 import 'lang.dart' show arabicUi;
 
 String _t(String en, String ar) => arabicUi.value ? ar : en;
 
-/// Until when banner ads are hidden (set by watching a rewarded video).
-final ValueNotifier<DateTime?> adFreeUntil = ValueNotifier<DateTime?>(null);
+bool _sdkReady = false;
+Future<bool>? _initInFlight;
 
-bool get adFree {
-  final d = adFreeUntil.value;
-  return d != null && d.isAfter(DateTime.now());
-}
+RewardedAd? _cachedAd;
+bool _loadingAd = false;
+bool _showingAd = false;
+bool _waitingToShow = false;
+int _loadAttempts = 0;
+Timer? _retryTimer;
 
-Future<void> initAds() async {
-  try {
-    await MobileAds.instance.initialize().timeout(const Duration(seconds: 4));
-  } catch (_) {}
-  try {
-    final p = await SharedPreferences.getInstance();
-    final ms = p.getInt('adFreeUntil');
-    if (ms != null) adFreeUntil.value = DateTime.fromMillisecondsSinceEpoch(ms);
-  } catch (_) {}
-}
+const int _maxAutoRetries = 3;
 
-Future<void> _grant(Duration d) async {
-  final until = DateTime.now().add(d);
-  adFreeUntil.value = until;
-  final p = await SharedPreferences.getInstance();
-  await p.setInt('adFreeUntil', until.millisecondsSinceEpoch);
-}
-
-/// Banner shown above the bottom navigation bar. Shows nothing when
-/// there is no ad, no internet, or the user watched a rewarded video.
-class BannerBox extends StatefulWidget {
-  const BannerBox({super.key});
-
-  @override
-  State<BannerBox> createState() => _BannerBoxState();
-}
-
-class _BannerBoxState extends State<BannerBox> {
-  BannerAd? _ad;
-  bool _loaded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    adFreeUntil.addListener(_changed);
-    _maybeLoad();
-  }
-
-  void _changed() {
-    if (adFree) {
-      _ad?.dispose();
-      _ad = null;
-      _loaded = false;
-    } else {
-      _maybeLoad();
+/// Ensures the Google Mobile Ads SDK is initialized before loading ads.
+Future<bool> _ensureInitialized() async {
+  if (_sdkReady) return true;
+  if (_initInFlight != null) return _initInFlight!;
+  final future = () async {
+    try {
+      await MobileAds.instance.initialize().timeout(const Duration(seconds: 10));
+      _sdkReady = true;
+      return true;
+    } catch (e) {
+      debugPrint('AdMob init failed: $e');
+      return false;
+    } finally {
+      _initInFlight = null;
     }
-    if (mounted) setState(() {});
-  }
-
-  void _maybeLoad() {
-    if (_ad != null || adFree || !bannerConfigured) return;
-    final ad = BannerAd(
-      adUnitId: bannerUnitId,
-      size: AdSize.banner,
-      request: const AdRequest(),
-      listener: BannerAdListener(
-        onAdLoaded: (_) {
-          if (mounted) setState(() => _loaded = true);
-        },
-        onAdFailedToLoad: (ad, error) {
-          ad.dispose();
-          if (mounted) {
-            setState(() {
-              _ad = null;
-              _loaded = false;
-            });
-          }
-        },
-      ),
-    );
-    _ad = ad;
-    ad.load();
-  }
-
-  @override
-  void dispose() {
-    adFreeUntil.removeListener(_changed);
-    _ad?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ad = _ad;
-    if (adFree || !_loaded || ad == null) return const SizedBox.shrink();
-    return SizedBox(
-      width: ad.size.width.toDouble(),
-      height: ad.size.height.toDouble(),
-      child: AdWidget(ad: ad),
-    );
-  }
+  }();
+  _initInFlight = future;
+  return future;
 }
 
-/// Asks the user, then plays a rewarded video. Reward: banners hidden for 24 hours.
+/// Initializes AdMob and preloads a rewarded video in the background.
+Future<void> initAds() async {
+  final ok = await _ensureInitialized();
+  if (ok) _preloadRewarded();
+}
+
+void _preloadRewarded() {
+  if (_cachedAd != null || _loadingAd || _showingAd) return;
+  _retryTimer?.cancel();
+  _loadingAd = true;
+  RewardedAd.load(
+    adUnitId: rewardedUnitId,
+    request: const AdRequest(),
+    rewardedAdLoadCallback: RewardedAdLoadCallback(
+      onAdLoaded: (ad) {
+        _loadingAd = false;
+        _loadAttempts = 0;
+        _cachedAd = ad;
+        debugPrint('Rewarded ad preloaded.');
+      },
+      onAdFailedToLoad: (error) {
+        _loadingAd = false;
+        _cachedAd = null;
+        debugPrint('Rewarded ad preload failed (${error.code}): ${error.message}');
+        if (_loadAttempts < _maxAutoRetries) {
+          final delay = Duration(seconds: 15 * (_loadAttempts + 1));
+          _loadAttempts++;
+          _retryTimer = Timer(delay, _preloadRewarded);
+        }
+      },
+    ),
+  );
+}
+
+void _presentRewarded(RewardedAd ad, ScaffoldMessengerState messenger) {
+  _showingAd = true;
+  bool earned = false;
+  ad.fullScreenContentCallback = FullScreenContentCallback(
+    onAdDismissedFullScreenContent: (a) {
+      a.dispose();
+      _showingAd = false;
+      _loadAttempts = 0;
+      _preloadRewarded();
+      if (earned) {
+        messenger.showSnackBar(SnackBar(
+          content: Text(_t(
+            'Thank you for supporting Nour!',
+            'شكراً لك على دعمك لتطبيق نور!',
+          )),
+        ));
+      }
+    },
+    onAdFailedToShowFullScreenContent: (a, error) {
+      debugPrint('Rewarded ad failed to show (${error.code}): ${error.message}');
+      a.dispose();
+      _showingAd = false;
+      _preloadRewarded();
+      messenger.showSnackBar(SnackBar(
+        content: Text(_t(
+          'Could not play the video. Please try again later.',
+          'تعذّر تشغيل الفيديو. يرجى المحاولة لاحقاً.',
+        )),
+      ));
+    },
+  );
+  ad.show(onUserEarnedReward: (_, __) {
+    earned = true;
+  });
+}
+
+/// Asks the user, then plays a rewarded video to support Nour.
 Future<void> showRewardedDialog(BuildContext context) async {
   final go = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text(_t('Remove banner ads', 'إزالة إعلانات البانر')),
+      title: Text(_t('Support Nour', 'دعم تطبيق نور')),
       content: Text(_t(
-        'Watch a short video to hide banner ads for 24 hours. This helps support the app.',
-        'شاهد فيديو قصيراً لإخفاء إعلانات البانر لمدة 24 ساعة. هذا يدعم التطبيق.',
+        'Watch a short video to support Nour and help keep the app free.',
+        'شاهد فيديو قصيراً لدعم تطبيق نور وإبقائه مجانياً.',
       )),
       actions: [
         TextButton(
@@ -130,35 +132,82 @@ Future<void> showRewardedDialog(BuildContext context) async {
       ],
     ),
   );
-  if (go != true || !context.mounted) return;
+  if (go != true || !context.mounted || _showingAd || _waitingToShow) return;
+
   final messenger = ScaffoldMessenger.of(context);
-  messenger.showSnackBar(SnackBar(
-    content: Text(_t('Loading video ...', 'جارٍ تحميل الفيديو ...')),
-    duration: const Duration(seconds: 2),
-  ));
-  RewardedAd.load(
-    adUnitId: rewardedUnitId,
-    request: const AdRequest(),
-    rewardedAdLoadCallback: RewardedAdLoadCallback(
-      onAdLoaded: (ad) {
-        ad.fullScreenContentCallback = FullScreenContentCallback(
-          onAdDismissedFullScreenContent: (a) => a.dispose(),
-          onAdFailedToShowFullScreenContent: (a, e) => a.dispose(),
-        );
-        ad.show(onUserEarnedReward: (view, reward) {
-          _grant(const Duration(hours: 24));
-          messenger.showSnackBar(SnackBar(
-            content: Text(_t('Thank you! Banner ads are hidden for 24 hours.',
-                'شكراً لك! تم إخفاء إعلانات البانر لمدة 24 ساعة.')),
-          ));
-        });
-      },
-      onAdFailedToLoad: (error) {
+
+  // If a preloaded ad is ready, show it right away.
+  final ready = _cachedAd;
+  if (ready != null) {
+    _cachedAd = null;
+    _presentRewarded(ready, messenger);
+    return;
+  }
+
+  _waitingToShow = true;
+  try {
+    messenger.showSnackBar(SnackBar(
+      content: Text(_t('Loading video ...', 'جارٍ تحميل الفيديو ...')),
+      duration: const Duration(seconds: 3),
+    ));
+
+    final ok = await _ensureInitialized();
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(_t(
+          'Could not connect to ads. Check your internet and try again.',
+          'تعذّر الاتصال بالإعلانات. تحقق من الإنترنت وحاول مجدداً.',
+        )),
+      ));
+      return;
+    }
+
+    if (_loadingAd) {
+      // Wait briefly if a background preload is already running.
+      for (int i = 0; i < 16 && _loadingAd; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      if (_showingAd) return;
+      final preloaded = _cachedAd;
+      if (preloaded != null) {
+        _cachedAd = null;
+        _presentRewarded(preloaded, messenger);
+        return;
+      }
+      if (_loadingAd) {
         messenger.showSnackBar(SnackBar(
-          content: Text(_t('No video available now. Try again later.',
-              'لا يوجد فيديو متاح الآن. حاول لاحقاً.')),
+          content: Text(_t(
+            'No video available now. Try again later.',
+            'لا يوجد فيديو متاح الآن. حاول لاحقاً.',
+          )),
         ));
-      },
-    ),
-  );
+        return;
+      }
+    }
+
+    _loadingAd = true;
+    RewardedAd.load(
+      adUnitId: rewardedUnitId,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (ad) {
+          _loadingAd = false;
+          _loadAttempts = 0;
+          _presentRewarded(ad, messenger);
+        },
+        onAdFailedToLoad: (error) {
+          _loadingAd = false;
+          debugPrint('Rewarded ad failed to load (${error.code}): ${error.message}');
+          messenger.showSnackBar(SnackBar(
+            content: Text(_t(
+              'No video available now. Try again later.',
+              'لا يوجد فيديو متاح الآن. حاول لاحقاً.',
+            )),
+          ));
+        },
+      ),
+    );
+  } finally {
+    _waitingToShow = false;
+  }
 }

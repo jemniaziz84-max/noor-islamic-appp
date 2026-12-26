@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'ads.dart';
 import 'adhkar.dart';
 import 'qibla.dart';
@@ -13,8 +14,8 @@ const gold = Color(0xFFD4AF37);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await loadLang();
-  await initAds();
   runApp(const IslamicApp());
+  unawaited(initAds());
 }
 
 class IslamicApp extends StatefulWidget {
@@ -141,7 +142,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           IconButton(
             icon: const Icon(Icons.volunteer_activism),
-            tooltip: arabicUi.value ? 'إزالة الإعلانات' : 'Remove ads',
+            tooltip: arabicUi.value ? 'دعم التطبيق' : 'Support Nour',
             onPressed: () => showRewardedDialog(context),
           ),
         ],
@@ -153,11 +154,7 @@ class _HomeShellState extends State<HomeShell> {
             KeyedSubtree(key: ValueKey(arabicUi.value), child: pg),
         ],
       ),
-      bottomNavigationBar: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const BannerBox(),
-          NavigationBar(
+      bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: [
@@ -166,8 +163,6 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.explore), label: tr('Qibla')),
           NavigationDestination(icon: Icon(Icons.auto_awesome), label: tr('Adhkar')),
           NavigationDestination(icon: Icon(Icons.touch_app), label: tr('Tasbih')),
-        ],
-      ),
         ],
       ),
     );

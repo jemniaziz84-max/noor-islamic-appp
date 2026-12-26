@@ -1,22 +1,18 @@
 // ---------------------------------------------------------------
-// AdMob settings.
+// AdMob settings (single source of truth for Dart & Android).
 //
-// useTestAds = true  -> Google's official TEST ads (safe, use while developing).
-// useTestAds = false -> your REAL ads (only for the release you publish).
+// useTestAds = true  -> Google's official TEST ads (safe while developing).
+// useTestAds = false -> your REAL ads (for the release you publish).
 // ---------------------------------------------------------------
-const bool useTestAds = true;
+const bool useTestAds = false;
 
-// Google's official test ad units (Android).
-const _testBanner = 'ca-app-pub-3940256099942544/6300978111';
+// Android AdMob App IDs (also read by patch_android.py).
+const _testAppId = 'ca-app-pub-3940256099942544~3347511713';
+const _realAppId = 'ca-app-pub-8978471006489449~3471762441';
+
+// Rewarded video ad unit IDs (Android).
 const _testRewarded = 'ca-app-pub-3940256099942544/5224354917';
-
-// Your real ad units.
-// Create a Banner ad unit in AdMob and paste its ID below.
-const _realBanner = 'REPLACE_WITH_YOUR_BANNER_UNIT_ID';
 const _realRewarded = 'ca-app-pub-8978471006489449/7107755122';
 
-const String bannerUnitId = useTestAds ? _testBanner : _realBanner;
+const String admobAppId = useTestAds ? _testAppId : _realAppId;
 const String rewardedUnitId = useTestAds ? _testRewarded : _realRewarded;
-
-// Banners are skipped automatically until a real banner ID is pasted in.
-bool get bannerConfigured => !bannerUnitId.contains('REPLACE');

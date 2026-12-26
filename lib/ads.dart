@@ -4,23 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'ad_config.dart';
-import 'lang.dart' show arabicUi;
-
-String _t(String en, String ar) => arabicUi.value ? ar : en;
 
 bool _sdkReady = false;
 Future<bool>? _initInFlight;
 
-RewardedAd? _cachedAd;
-bool _loadingAd = false;
-bool _showingAd = false;
-bool _waitingToShow = false;
-int _loadAttempts = 0;
-Timer? _retryTimer;
-
-const int _maxAutoRetries = 3;
-
-/// Ensures the Google Mobile Ads SDK is initialized before loading ads.
+/// Ensures the Google Mobile Ads SDK is initialized before requesting ads.
 Future<bool> _ensureInitialized() async {
   if (_sdkReady) return true;
   if (_initInFlight != null) return _initInFlight!;
@@ -40,174 +28,136 @@ Future<bool> _ensureInitialized() async {
   return future;
 }
 
-/// Initializes AdMob and preloads a rewarded video in the background.
+/// Starts AdMob SDK initialization in the background.
 Future<void> initAds() async {
-  final ok = await _ensureInitialized();
-  if (ok) _preloadRewarded();
+  await _ensureInitialized();
 }
 
-void _preloadRewarded() {
-  if (_cachedAd != null || _loadingAd || _showingAd) return;
-  _retryTimer?.cancel();
-  _loadingAd = true;
-  RewardedAd.load(
-    adUnitId: rewardedUnitId,
-    request: const AdRequest(),
-    rewardedAdLoadCallback: RewardedAdLoadCallback(
-      onAdLoaded: (ad) {
-        _loadingAd = false;
-        _loadAttempts = 0;
-        _cachedAd = ad;
-        debugPrint('Rewarded ad preloaded.');
-      },
-      onAdFailedToLoad: (error) {
-        _loadingAd = false;
-        _cachedAd = null;
-        debugPrint('Rewarded ad preload failed (${error.code}): ${error.message}');
-        if (_loadAttempts < _maxAutoRetries) {
-          final delay = Duration(seconds: 15 * (_loadAttempts + 1));
-          _loadAttempts++;
-          _retryTimer = Timer(delay, _preloadRewarded);
-        }
-      },
-    ),
-  );
+/// Always-visible banner shown above the bottom navigation bar.
+/// Auto-refreshes according to your AdMob banner unit settings.
+class BannerBox extends StatefulWidget {
+  const BannerBox({super.key});
+
+  @override
+  State<BannerBox> createState() => _BannerBoxState();
 }
 
-void _presentRewarded(RewardedAd ad, ScaffoldMessengerState messenger) {
-  _showingAd = true;
-  bool earned = false;
-  ad.fullScreenContentCallback = FullScreenContentCallback(
-    onAdDismissedFullScreenContent: (a) {
-      a.dispose();
-      _showingAd = false;
-      _loadAttempts = 0;
-      _preloadRewarded();
-      if (earned) {
-        messenger.showSnackBar(SnackBar(
-          content: Text(_t(
-            'Thank you for supporting Nour!',
-            'شكراً لك على دعمك لتطبيق نور!',
-          )),
-        ));
-      }
-    },
-    onAdFailedToShowFullScreenContent: (a, error) {
-      debugPrint('Rewarded ad failed to show (${error.code}): ${error.message}');
-      a.dispose();
-      _showingAd = false;
-      _preloadRewarded();
-      messenger.showSnackBar(SnackBar(
-        content: Text(_t(
-          'Could not play the video. Please try again later.',
-          'تعذّر تشغيل الفيديو. يرجى المحاولة لاحقاً.',
-        )),
-      ));
-    },
-  );
-  ad.show(onUserEarnedReward: (_, __) {
-    earned = true;
-  });
-}
+class _BannerBoxState extends State<BannerBox> {
+  BannerAd? _ad;
+  bool _loaded = false;
+  bool _loading = false;
+  int _attempts = 0;
+  int? _lastWidth;
+  Timer? _retryTimer;
 
-/// Asks the user, then plays a rewarded video to support Nour.
-Future<void> showRewardedDialog(BuildContext context) async {
-  final go = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(_t('Support Nour', 'دعم تطبيق نور')),
-      content: Text(_t(
-        'Watch a short video to support Nour and help keep the app free.',
-        'شاهد فيديو قصيراً لدعم تطبيق نور وإبقائه مجانياً.',
-      )),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(_t('Cancel', 'إلغاء')),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(_t('Watch video', 'مشاهدة الفيديو')),
-        ),
-      ],
-    ),
-  );
-  if (go != true || !context.mounted || _showingAd || _waitingToShow) return;
+  static const int _maxRetries = 4;
 
-  final messenger = ScaffoldMessenger.of(context);
-
-  // If a preloaded ad is ready, show it right away.
-  final ready = _cachedAd;
-  if (ready != null) {
-    _cachedAd = null;
-    _presentRewarded(ready, messenger);
-    return;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final width = MediaQuery.of(context).size.width.truncate();
+    if (_lastWidth == width && (_ad != null || _loading)) return;
+    _lastWidth = width;
+    if (_ad == null && !_loading) {
+      _loadBanner(width);
+    }
   }
 
-  _waitingToShow = true;
-  try {
-    messenger.showSnackBar(SnackBar(
-      content: Text(_t('Loading video ...', 'جارٍ تحميل الفيديو ...')),
-      duration: const Duration(seconds: 3),
-    ));
+  Future<void> _loadBanner(int width) async {
+    if (!bannerConfigured || _loading || _ad != null) return;
+    _retryTimer?.cancel();
+    _loading = true;
 
-    final ok = await _ensureInitialized();
-    if (!ok) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(_t(
-          'Could not connect to ads. Check your internet and try again.',
-          'تعذّر الاتصال بالإعلانات. تحقق من الإنترنت وحاول مجدداً.',
-        )),
-      ));
+    final ready = await _ensureInitialized();
+    if (!mounted) {
+      _loading = false;
+      return;
+    }
+    if (!ready) {
+      _loading = false;
+      _scheduleRetry(width);
       return;
     }
 
-    if (_loadingAd) {
-      // Wait briefly if a background preload is already running.
-      for (int i = 0; i < 16 && _loadingAd; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      }
-      if (_showingAd) return;
-      final preloaded = _cachedAd;
-      if (preloaded != null) {
-        _cachedAd = null;
-        _presentRewarded(preloaded, messenger);
-        return;
-      }
-      if (_loadingAd) {
-        messenger.showSnackBar(SnackBar(
-          content: Text(_t(
-            'No video available now. Try again later.',
-            'لا يوجد فيديو متاح الآن. حاول لاحقاً.',
-          )),
-        ));
-        return;
-      }
+    AdSize size = AdSize.banner;
+    try {
+      final adaptive =
+          await AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(width);
+      if (adaptive != null) size = adaptive;
+    } catch (e) {
+      debugPrint('Adaptive banner size failed, using AdSize.banner: $e');
+    }
+    if (!mounted) {
+      _loading = false;
+      return;
     }
 
-    _loadingAd = true;
-    RewardedAd.load(
-      adUnitId: rewardedUnitId,
+    final ad = BannerAd(
+      adUnitId: bannerUnitId,
+      size: size,
       request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          _loadingAd = false;
-          _loadAttempts = 0;
-          _presentRewarded(ad, messenger);
+      listener: BannerAdListener(
+        onAdLoaded: (loadedAd) {
+          _loading = false;
+          _attempts = 0;
+          if (!mounted) {
+            loadedAd.dispose();
+            return;
+          }
+          setState(() {
+            _ad = loadedAd as BannerAd;
+            _loaded = true;
+          });
         },
-        onAdFailedToLoad: (error) {
-          _loadingAd = false;
-          debugPrint('Rewarded ad failed to load (${error.code}): ${error.message}');
-          messenger.showSnackBar(SnackBar(
-            content: Text(_t(
-              'No video available now. Try again later.',
-              'لا يوجد فيديو متاح الآن. حاول لاحقاً.',
-            )),
-          ));
+        onAdFailedToLoad: (failedAd, error) {
+          failedAd.dispose();
+          _loading = false;
+          debugPrint('Banner ad failed to load (${error.code}): ${error.message}');
+          if (mounted) {
+            setState(() {
+              _ad = null;
+              _loaded = false;
+            });
+            _scheduleRetry(width);
+          }
         },
       ),
     );
-  } finally {
-    _waitingToShow = false;
+    _ad = ad;
+    ad.load();
+  }
+
+  void _scheduleRetry(int width) {
+    if (!mounted || _attempts >= _maxRetries) return;
+    final delay = Duration(seconds: 15 * (_attempts + 1));
+    _attempts++;
+    _retryTimer = Timer(delay, () {
+      if (mounted) _loadBanner(width);
+    });
+  }
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    _ad?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ad = _ad;
+    if (!bannerConfigured || !_loaded || ad == null) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      width: double.infinity,
+      alignment: Alignment.center,
+      color: Theme.of(context).navigationBarTheme.backgroundColor,
+      child: SizedBox(
+        width: ad.size.width.toDouble(),
+        height: ad.size.height.toDouble(),
+        child: AdWidget(ad: ad),
+      ),
+    );
   }
 }

@@ -11,9 +11,8 @@ const _testAppId = 'ca-app-pub-3940256099942544~3347511713';
 const _realAppId = 'ca-app-pub-8978471006489449~3471762441';
 
 // Banner ad unit IDs (Android).
-// Create a "Bannière" ad unit in AdMob and paste its ID in _realBanner below.
 const _testBanner = 'ca-app-pub-3940256099942544/6300978111';
-const _realBanner = 'REPLACE_WITH_YOUR_BANNER_UNIT_ID';
+const _realBanner = 'ca-app-pub-8978471006489449/4471741088';
 
 const String admobAppId = useTestAds ? _testAppId : _realAppId;
 const String bannerUnitId = useTestAds ? _testBanner : _realBanner;

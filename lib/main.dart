@@ -140,11 +140,6 @@ class _HomeShellState extends State<HomeShell> {
             style: TextButton.styleFrom(foregroundColor: isDark ? gold : Colors.white),
             child: Text(arabicUi.value ? 'English' : 'عربي'),
           ),
-          IconButton(
-            icon: const Icon(Icons.volunteer_activism),
-            tooltip: arabicUi.value ? 'دعم التطبيق' : 'Support Nour',
-            onPressed: () => showRewardedDialog(context),
-          ),
         ],
       ),
       body: IndexedStack(
@@ -154,15 +149,21 @@ class _HomeShellState extends State<HomeShell> {
             KeyedSubtree(key: ValueKey(arabicUi.value), child: pg),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          NavigationDestination(icon: Icon(Icons.access_time), label: tr('Prayer')),
-          NavigationDestination(icon: Icon(Icons.menu_book), label: tr('Quran')),
-          NavigationDestination(icon: Icon(Icons.explore), label: tr('Qibla')),
-          NavigationDestination(icon: Icon(Icons.auto_awesome), label: tr('Adhkar')),
-          NavigationDestination(icon: Icon(Icons.touch_app), label: tr('Tasbih')),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const BannerBox(),
+          NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: [
+              NavigationDestination(icon: Icon(Icons.access_time), label: tr('Prayer')),
+              NavigationDestination(icon: Icon(Icons.menu_book), label: tr('Quran')),
+              NavigationDestination(icon: Icon(Icons.explore), label: tr('Qibla')),
+              NavigationDestination(icon: Icon(Icons.auto_awesome), label: tr('Adhkar')),
+              NavigationDestination(icon: Icon(Icons.touch_app), label: tr('Tasbih')),
+            ],
+          ),
         ],
       ),
     );

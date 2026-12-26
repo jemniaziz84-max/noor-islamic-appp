@@ -19,5 +19,6 @@ dependencies:
   flutter_local_notifications: ^19.0.0
   timezone: any
   flutter_compass: any
+  google_mobile_ads: any
 flutter:
   uses-material-design: true
